@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Player Wallet</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/" class="brand"><span class="brand-mark" aria-hidden="true">€</span> Player Wallet</a>
+      <span class="environment" id="environment" hidden>Sandbox</span>
+    </div>
+  </header>
+  <main>
+    <div class="page-heading">
+      <div>
+        <h1>Wallet overview</h1>
+        <p>Manage deposits, game rounds and welcome bonus wagering.</p>
+      </div>
+      <button class="secondary" id="refresh" type="button">Refresh</button>
+    </div>
+    <p id="feedback" class="feedback" role="status" aria-live="polite"></p>
+
+    <section class="summary" aria-label="Balances and reporting">
+      <article class="card balance-card real">
+        <h2>Real balance</h2>
+        <p class="metric" id="real-balance">—</p>
+        <p class="caption">Available EUR funds</p>
+      </article>
+      <article class="card balance-card bonus">
+        <h2>Bonus balance</h2>
+        <p class="metric" id="bonus-balance">—</p>
+        <p class="caption">Welcome bonus funds</p>
+      </article>
+      <article class="card balance-card report">
+        <h2>Today’s GGR</h2>
+        <p class="metric" id="ggr">—</p>
+        <p class="caption" id="report-day">UTC · Updates after event processing</p>
+      </article>
+    </section>
+
+    <div class="actions">
+      <section class="card panel">
+        <div class="section-title"><h2>Welcome bonus</h2><span id="bonus-status" class="badge">—</span></div>
+        <p id="bonus-detail" class="muted">Loading bonus terms…</p>
+        <div id="progress-group" hidden>
+          <div class="progress-label"><label for="wager-progress">Wagering progress</label><span id="percent"></span></div>
+          <progress id="wager-progress" max="1" value="0"></progress>
+          <p class="caption" id="wagered"></p>
+        </div>
+      </section>
+      <section class="card panel">
+        <h2>Deposit</h2>
+        <form id="deposit-form">
+          <label for="deposit-amount">Amount in EUR</label>
+          <div class="control-row">
+            <input id="deposit-amount" name="amount" inputmode="decimal" placeholder="20.00" maxlength="10" required>
+            <button type="submit">Create deposit</button>
+          </div>
+        </form>
+        <form id="simulate-form" class="subform" hidden>
+          <label for="pending-deposit">Pending deposit</label>
+          <div class="control-row">
+            <select id="pending-deposit" name="deposit" required></select>
+            <button class="secondary" type="submit">Simulate Provider</button>
+          </div>
+        </form>
+      </section>
+      <section class="card panel">
+        <h2>Game round</h2>
+        <form id="play-form">
+          <label for="stake-amount">Stake in EUR</label>
+          <div class="control-row">
+            <input id="stake-amount" name="stake" inputmode="decimal" placeholder="5.00" maxlength="10" required>
+            <button type="submit">Play round</button>
+          </div>
+        </form>
+        <form id="finalize-form" class="subform" hidden>
+          <label for="open-round">Open round</label>
+          <select id="open-round" name="round" required></select>
+          <label for="win-amount">Win in EUR</label>
+          <input id="win-amount" name="win" inputmode="decimal" maxlength="10" value="0.00">
+          <div class="control-row">
+            <button class="secondary" type="submit" value="settle">Settle</button>
+            <button class="secondary danger" type="submit" value="cancel">Cancel round</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <section class="card history">
+      <div class="history-heading"><h2>Transaction history</h2><span class="caption">Newest first · UTC</span></div>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Transaction history table">
+        <table>
+          <thead><tr><th scope="col">Transaction</th><th scope="col">Bucket</th><th scope="col">Amount</th>
+            <th scope="col">Balance after</th><th scope="col">Reference</th><th scope="col">Time</th></tr></thead>
+          <tbody id="history-body"></tbody>
+        </table>
+      </div>
+      <div class="pagination">
+        <button class="secondary" id="newer" type="button" disabled>Newer</button>
+        <span class="caption" id="page-number">Page 1</span>
+        <button class="secondary" id="older" type="button" disabled>Older</button>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

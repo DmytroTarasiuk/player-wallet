@@ -31,7 +31,7 @@ def main():
         deadline = time.monotonic() + 90
         while time.monotonic() < deadline:
             try:
-                if call("/wallet")["ggr"] == value:
+                if call("/wallet")["ggr"] == str(value):
                     return
             except (urllib.error.URLError, ConnectionError, TimeoutError):
                 pass
@@ -56,9 +56,9 @@ def main():
         bet = call("/rounds", {"roundId": round_id(), "stakeCents": 500})
         call(f"/demo/rounds/{bet['id']}/settle", {"winCents": 250})
         wallet = call("/wallet")
-        assert (wallet["real"], wallet["bonusBalance"], wallet["bonus"]["wagered"]) == (1750, 2000, 500)
+        assert (wallet["real"], wallet["bonusBalance"], wallet["bonus"]["wagered"]) == ("1750", "2000", "500")
         if args.kafka_outage:
-            assert wallet["ggr"] == 0
+            assert wallet["ggr"] == "0"
             compose("restart", "api", "relay")
     finally:
         if args.kafka_outage:
@@ -69,7 +69,7 @@ def main():
     await_ggr(550)
     call(f"/demo/rounds/{bet['id']}/cancel", {})
     await_ggr(250)
-    assert call("/wallet")["real"] == 1750
+    assert call("/wallet")["real"] == "1750"
     history = call("/transactions?limit=2")
     assert len(history["items"]) == 2 and history["nextCursor"]
     print("Compose smoke passed")

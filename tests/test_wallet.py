@@ -168,7 +168,7 @@ class WalletTests(unittest.TestCase):
             first, second = [executor.submit(callback) for _ in range(2)]
             self.assertEqual([first.result(), second.result()], [200, 200])
         self.assertEqual(self.call("/deposits", {"amountCents": 2500}, headers=headers),
-                         (200, {"id": deposit["id"], "amount": 2500, "status": "COMPLETED"}))
+                         (200, {"id": deposit["id"], "amount": "2500", "status": "COMPLETED"}))
         self.assertEqual(self.balances(), (2500, 2500))
         self.assertEqual(len(pending_events(self.wallet)), 2)
 

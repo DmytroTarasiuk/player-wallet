@@ -24,6 +24,10 @@ ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascri
 MAX_BODY = 4096
 MAX_CURSOR = 9_223_372_036_854_775_807
 COOKIE = "wallet_session"
+CENT_FIELDS = frozenset({
+    "amount", "balance_after", "real", "bonusBalance", "ggr", "award",
+    "wagered", "required", "real_stake", "bonus_stake", "win",
+})
 SIGNATURE = re.compile(r"[0-9a-fA-F]{64}", re.ASCII)
 
 
@@ -93,6 +97,18 @@ def verify_signature(secret, raw, signature):
         raise WalletError(401, "Invalid payment signature")
 
 
+def response_data(value):
+    """Emit cents as decimal strings so JSON clients can retain integer precision."""
+    if isinstance(value, dict):
+        return {
+            key: str(item) if key in CENT_FIELDS and type(item) is int else response_data(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [response_data(item) for item in value]
+    return value
+
+
 class WalletHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 64
@@ -152,7 +168,7 @@ class WalletHandler(BaseHTTPRequestHandler):
         self.wfile.write(content)
 
     def json_response(self, status, data, headers=None):
-        content = json.dumps(data, separators=(",", ":"), allow_nan=False).encode()
+        content = json.dumps(response_data(data), separators=(",", ":"), allow_nan=False).encode()
         self.send_content(status, content, "application/json", headers)
 
     def limit(self, scope, identity, per_minute, burst):

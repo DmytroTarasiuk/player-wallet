@@ -30,7 +30,9 @@ The API echoes a canonical UUID from `X-Correlation-ID`, or generates one. Searc
 
 ## Backup and recovery exercise
 
-Use an isolated Compose project and synthetic wallet data for this drill. Run it from the repository root. The restored project binds a different host port. Use a protected local directory and remove drill data under your retention policy after the exercise.
+CI runs this exercise with `python3 tests/smoke_recovery.py` against its disposable stack. The automated drill restores into a fresh Compose project, replays Kafka, reconciles, and checks that a new target write leaves the source unchanged.
+
+Use an isolated Compose project and synthetic wallet data for the manual drill. Run it from the repository root. The restored project binds a different host port. Use a protected local directory and remove drill data under your retention policy after the exercise.
 
 1. Start a source stack and create a deposit, a settled round, and a cancelled round. Wait for reporting to converge. Record both balances, the day's GGR, and the reconciliation output. The example uses Compose's default project as the source.
 2. Take an online SQLite backup and copy it out of the source container. SQLite's backup API includes committed WAL data. The command creates a new file with mode 0600 and checks integrity. Save the backup off-host with restricted access and record the time and commit tested.
@@ -47,7 +49,7 @@ Use an isolated Compose project and synthetic wallet data for this drill. Run it
    ```sh
    WALLET_PORT=8081 docker compose -p wallet-recovery-drill create api
    WALLET_PORT=8081 docker compose -p wallet-recovery-drill run --rm --no-deps -T api \
-     python -c 'import pathlib, sqlite3, sys; p=pathlib.Path("/data/wallet.sqlite3"); data=sys.stdin.buffer.read(); f=p.open("xb"); f.write(data); f.close(); db=sqlite3.connect(p); db.execute("UPDATE outbox SET published_at=NULL"); db.commit(); db.close()' \
+     python -c 'import pathlib, sqlite3, sys; p=pathlib.Path("/data/wallet.sqlite3"); data=sys.stdin.buffer.read(); f=p.open("xb"); f.write(data); f.close(); db=sqlite3.connect(p); db.execute("UPDATE outbox SET published_at=NULL"); db.execute("DELETE FROM reporting_metrics"); db.commit(); db.close()' \
      < drill.backup
    WALLET_PORT=8081 docker compose -p wallet-recovery-drill up -d --wait --wait-timeout 180
    ```

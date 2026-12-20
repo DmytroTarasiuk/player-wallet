@@ -20,9 +20,9 @@
 - The architecture assumes one host, local Docker volumes, a single relay and consumer group, and a trusted private Kafka network. The durable outbox protects committed data across temporary outages and process restarts with volumes intact. Losing or deleting a volume requires backup or replay recovery. Retained events and deduplication records grow with usage. Kafka's single broker and SQLite's single file are deliberate demo constraints.
 - Both pending deposits and open rounds are listed up to 50 at a time in the SPA. The ledger uses cursor pagination independently.
 
-## One additional working day
+## Operational follow-up
 
-Add browser end-to-end coverage and failure injection at the broker-acknowledgement and offset-commit boundaries. Add reconciliation commands for ledger totals and GGR, outbox age and consumer lag metrics, correlation IDs, and a documented backup and recovery exercise. For a multi-host rollout, design the PostgreSQL migration, durable player authentication, separate database roles, and authenticated Kafka transport. Treat regulated payment controls and real provider onboarding as separate delivery work.
+Browser replay coverage, Kafka boundary crash tests, reconciliation, metrics, request tracing, and backup tooling are implemented. The [operations runbook](docs/operations.md) documents how to use them. The [multi-host rollout design](docs/multi-host.md) describes the next architecture and its validation gates.
 
 ## AI assistance
 

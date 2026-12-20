@@ -69,3 +69,9 @@ Reusing an idempotency key or round ID with the same operation returns the recor
 The API serves static frontend assets and writes SQLite. A relay publishes every committed ledger row to `wallet.events.v1`. The reporting consumer applies real-money stake, win, and cancellation events to per-player daily GGR. A separate worker expires bonuses. The SQLite volume holds wallet state, event publication status, and reporting state. The Kafka volume holds the topic and consumer offsets.
 
 See [NOTES.md](NOTES.md) for design decisions, assumptions, and the next-day plan.
+
+## Operations and rollout
+
+Run `python3 tests/smoke_boundaries.py` against a disposable Compose stack to kill the relay immediately after a real Kafka acknowledgement and kill reporting after the database commit but before the Kafka offset commit. The test verifies a duplicate record appears on the broker and replay changes GGR once. GitHub Actions also runs the Playwright flow, including a lost deposit response, refresh recovery, mobile viewport, and player isolation.
+
+See the [operations runbook](docs/operations.md) for reconciliation, metrics, request tracing, and a backup/recovery drill. The [multi-host rollout design](docs/multi-host.md) covers PostgreSQL, durable authentication, least-privilege roles, and authenticated Kafka.

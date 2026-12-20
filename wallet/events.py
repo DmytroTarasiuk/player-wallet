@@ -23,11 +23,13 @@ def pending_events(wallet, limit=100):
         return [dict(row) | {"version": 1} for row in rows]
 
 
-def publish_pending(wallet, publish, limit=100):
+def publish_pending(wallet, publish, limit=100, *, after_ack=None):
     events = pending_events(wallet, limit)
     for event in events:
         # A crash after broker acknowledgement can cause a repeat with the same eventId.
         publish(event)
+        if after_ack is not None:
+            after_ack(event)
         with wallet.transaction() as db:
             db.execute("UPDATE outbox SET published_at = ? WHERE event_id = ? AND published_at IS NULL",
                        (timestamp(wallet.clock()), event["id"]))
@@ -58,7 +60,7 @@ def project(wallet, event):
     return True
 
 
-def relay(wallet, brokers, topic):
+def relay(wallet, brokers, topic, *, after_ack=None):
     from confluent_kafka import Producer
 
     producer = Producer({
@@ -73,18 +75,57 @@ def relay(wallet, brokers, topic):
         producer.produce(topic, key=event["player_id"], value=json.dumps(event).encode(),
                          on_delivery=lambda error, _message: delivery.append(error))
         if producer.flush(6) or not delivery or delivery[0] is not None:
-            raise RuntimeError(f"Broker did not acknowledge event {event['eventId']}")
+            raise RuntimeError(
+                f"Broker did not acknowledge event {event['eventId']} "
+                f"correlation_id={event.get('correlation_id')}"
+            )
 
     while True:
         try:
-            if not publish_pending(wallet, publish):
+            if not publish_pending(wallet, publish, after_ack=after_ack):
                 time.sleep(0.5)
         except Exception:
             logging.exception("Outbox publication failed. Events remain queued.")
             time.sleep(2)
 
 
-def consume(wallet, brokers, topic):
+def handle_message(wallet, consumer, message, *, after_projection=None):
+    if message.error():
+        raise RuntimeError(message.error())
+    event = json.loads(message.value())
+    try:
+        applied = project(wallet, event)
+        if applied and after_projection is not None:
+            after_projection(event)
+        # Replays after a failed offset commit are safe. Never skip forward on a failed projection.
+        for offset in consumer.commit(message=message, asynchronous=False):
+            if offset.error is not None:
+                raise RuntimeError(offset.error)
+    except Exception:
+        logging.exception("Event processing failed event_id=%s correlation_id=%s",
+                          event.get("eventId"), event.get("correlation_id"))
+        raise
+
+
+def sample_lag(wallet, consumer):
+    assignment = consumer.assignment()
+    if not assignment:
+        return
+    lag = 0
+    for partition in consumer.committed(assignment, timeout=1):
+        if partition.error is not None:
+            raise RuntimeError(partition.error)
+        low, high = consumer.get_watermark_offsets(partition, timeout=1)
+        lag += max(0, high - max(low, partition.offset))
+    with wallet.transaction() as db:
+        db.execute(
+            """INSERT INTO reporting_metrics VALUES (1, ?, ?)
+               ON CONFLICT(id) DO UPDATE SET lag=excluded.lag, sampled_at=excluded.sampled_at""",
+            (lag, timestamp(wallet.clock())),
+        )
+
+
+def consume(wallet, brokers, topic, *, after_projection=None):
     from confluent_kafka import Consumer
 
     while True:
@@ -97,18 +138,17 @@ def consume(wallet, brokers, topic):
         })
         try:
             consumer.subscribe([topic])
+            next_sample = 0
             while True:
                 message = consumer.poll(1)
-                if message is None:
-                    continue
-                if message.error():
-                    raise RuntimeError(message.error())
-                project(wallet, json.loads(message.value()))
-                # Replays after a failed offset commit are safe. Never skip forward on a failed projection.
-                offsets = consumer.commit(message=message, asynchronous=False)
-                for offset in offsets:
-                    if offset.error is not None:
-                        raise RuntimeError(offset.error)
+                if message is not None:
+                    handle_message(wallet, consumer, message, after_projection=after_projection)
+                if time.monotonic() >= next_sample:
+                    next_sample = time.monotonic() + 10
+                    try:
+                        sample_lag(wallet, consumer)
+                    except Exception:
+                        logging.warning("Could not sample GGR consumer lag", exc_info=True)
         except Exception:
             logging.exception("GGR consumption failed. Restarting from the committed offset.")
             time.sleep(2)

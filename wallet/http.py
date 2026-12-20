@@ -16,6 +16,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from uuid import UUID
 
+from .observability import correlated, correlation_id, render_metrics
 from .service import MAX_AMOUNT, SESSION_DURATION, Wallet, WalletError
 
 WEB = Path(__file__).resolve().parents[1] / "web"
@@ -155,6 +156,8 @@ class WalletHandler(BaseHTTPRequestHandler):
     def send_content(self, status, content, content_type, headers=None):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
+        self.send_header("X-Correlation-ID", correlation_id.get())
+        self.response_status = status
         self.send_header("Content-Length", str(len(content)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -182,6 +185,23 @@ class WalletHandler(BaseHTTPRequestHandler):
         self.handle_api("POST")
 
     def handle_api(self, method):
+        values = self.headers.get_all("X-Correlation-ID", [])
+        supplied = None
+        if len(values) == 1 and len(values[0]) == 36:
+            try:
+                supplied = identifier(values[0])
+            except WalletError:
+                pass
+        self.response_status = 0
+        with correlated(supplied):
+            try:
+                self.dispatch(method)
+            finally:
+                if method == "POST" or self.response_status >= 500:
+                    logging.info("request method=%s status=%s correlation_id=%s",
+                                 method, self.response_status, correlation_id.get())
+
+    def dispatch(self, method):
         try:
             try:
                 target = urlsplit(self.path)
@@ -199,10 +219,10 @@ class WalletHandler(BaseHTTPRequestHandler):
                 self.json_response(503, {"error": "Wallet is busy. Retry with the same request ID."},
                                    {"Retry-After": "1"})
             else:
-                logging.exception("Database operation failed")
+                logging.exception("Database operation failed correlation_id=%s", correlation_id.get())
                 self.json_response(500, {"error": HTTPStatus.INTERNAL_SERVER_ERROR.phrase})
         except Exception:
-            logging.exception("Request failed")
+            logging.exception("Request failed correlation_id=%s", correlation_id.get())
             self.json_response(500, {"error": HTTPStatus.INTERNAL_SERVER_ERROR.phrase})
 
     def raw_body(self):
@@ -261,6 +281,10 @@ class WalletHandler(BaseHTTPRequestHandler):
         if method == "GET" and path in ASSETS:
             filename, mime = ASSETS[path]
             self.send_content(200, (WEB / filename).read_bytes(), f"{mime}; charset=utf-8")
+            return
+        if method == "GET" and path == "/metrics":
+            metrics = render_metrics(wallet)
+            self.send_content(200, metrics.encode(), "text/plain; version=0.0.4; charset=utf-8")
             return
         if method == "GET" and path == "/healthz":
             with wallet.connection() as db:

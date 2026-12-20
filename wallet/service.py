@@ -8,6 +8,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
 
+from .observability import correlated, correlation_id
+
 MAX_AMOUNT = 100_000_000
 MAX_BALANCE = 10**15
 MIN_DEPOSIT = 2_000
@@ -61,6 +63,10 @@ class Wallet:
             db.execute("PRAGMA journal_mode = WAL")
             schema = Path(__file__).with_name("schema.sql").read_text()
             db.executescript("BEGIN IMMEDIATE;\n" + schema + "\nCOMMIT;")
+        with self.transaction() as db:
+            if "correlation_id" not in {row["name"] for row in db.execute("PRAGMA table_info(ledger)")}:
+                db.execute("ALTER TABLE ledger ADD COLUMN correlation_id TEXT")
+
 
     @contextmanager
     def transaction(self, *, write=True):
@@ -110,9 +116,9 @@ class Wallet:
         if not 0 <= balance_after <= MAX_BALANCE:
             raise WalletError(409, "Balance limit exceeded")
         db.execute(
-            """INSERT INTO ledger(player_id,type,bucket,amount,balance_after,reference,timestamp,report_day)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-            (player, kind, bucket, amount, balance_after, reference, now, report_day),
+            """INSERT INTO ledger(player_id,type,bucket,amount,balance_after,reference,timestamp,report_day,correlation_id)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (player, kind, bucket, amount, balance_after, reference, now, report_day, correlation_id.get()),
         )
 
     @staticmethod
@@ -140,7 +146,8 @@ class Wallet:
                 (now,),
             ).fetchall()
             for row in players:
-                self.expire(db, row["player_id"], now)
+                with correlated():
+                    self.expire(db, row["player_id"], now)
         return len(players)
 
     def create_deposit(self, player, key, amount):

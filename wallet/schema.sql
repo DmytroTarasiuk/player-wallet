@@ -93,3 +93,9 @@ CREATE TABLE IF NOT EXISTS daily_ggr (
   cents INTEGER NOT NULL,
   PRIMARY KEY (player_id, day)
 ) STRICT;
+
+CREATE TABLE IF NOT EXISTS reporting_metrics (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  lag INTEGER NOT NULL CHECK (lag >= 0),
+  sampled_at TEXT NOT NULL
+) STRICT;

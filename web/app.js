@@ -31,14 +31,23 @@ function parseAmount(value, allowZero = false) {
   if (cents < (allowZero ? 0n : 1n) || cents > 100_000_000n) {
     throw new Error("Amount is outside the permitted range.");
   }
-  return Number(cents);
+  return cents;
+}
+
+function encodeRequest(data) {
+  // All request bodies are flat objects. Emit BigInt amounts as JSON integer literals.
+  const entries = Object.entries(data).map(([key, value]) => {
+    const encoded = typeof value === "bigint" ? value.toString() : JSON.stringify(value);
+    return JSON.stringify(key) + ":" + encoded;
+  });
+  return "{" + entries.join(",") + "}";
 }
 
 async function request(path, data, headers = {}, timeout = 12000) {
   const options = data === undefined ? {} : {
     method: "POST",
     headers: {"Content-Type": "application/json", ...headers},
-    body: JSON.stringify(data),
+    body: encodeRequest(data),
   };
   const response = await fetch(path, {...options, signal: AbortSignal.timeout(timeout)});
   const result = await response.json();
@@ -81,15 +90,15 @@ function renderWallet(data) {
     }[bonus.status];
   byId("progress-group").hidden = !bonus;
   if (bonus) {
-    byId("wager-progress").max = bonus.required;
-    byId("wager-progress").value = bonus.wagered;
-    byId("percent").textContent = `${Math.floor(100 * bonus.wagered / bonus.required)}%`;
+    const percent = 100n * BigInt(bonus.wagered) / BigInt(bonus.required);
+    byId("wager-progress").value = Number(percent);
+    byId("percent").textContent = `${percent}%`;
     byId("wagered").textContent = `${money(bonus.wagered)} of ${money(bonus.required)} wagered`;
   }
   updateOptions(byId("pending-deposit"), data.pendingDeposits,
     (deposit) => `${money(deposit.amount)} · ${deposit.id.slice(0, 8)}`, "No pending deposits");
   updateOptions(byId("open-round"), data.openRounds,
-    (round) => `${money(round.real_stake + round.bonus_stake)} · ${round.id.slice(0, 8)}`, "No open rounds");
+    (round) => `${money(BigInt(round.real_stake) + BigInt(round.bonus_stake))} · ${round.id.slice(0, 8)}`, "No open rounds");
 }
 
 function renderHistory(data) {
@@ -99,11 +108,11 @@ function renderHistory(data) {
     const row = body.insertRow();
     const values = [
       typeNames[item.type] || item.type, item.bucket === "real" ? "Real" : "Bonus",
-      (item.amount > 0 ? "+" : "") + money(item.amount), money(item.balance_after),
+      (BigInt(item.amount) > 0n ? "+" : "") + money(item.amount), money(item.balance_after),
       item.reference.slice(0, 8), dateFormat.format(new Date(item.timestamp)),
     ];
     values.forEach((value) => { row.insertCell().textContent = value; });
-    row.cells[2].className = item.amount > 0 ? "positive" : "negative";
+    row.cells[2].className = BigInt(item.amount) > 0n ? "positive" : "negative";
     row.cells[4].title = item.reference;
   }
   if (!data.items.length) {
@@ -133,9 +142,9 @@ async function refresh(freshHistory = false) {
 
 function pendingKey(scope, amount) {
   const pending = JSON.parse(sessionStorage.getItem(scope) || "null");
-  if (pending?.amount === amount) return pending.key;
+  if (pending?.amount === amount.toString()) return pending.key;
   const key = crypto.randomUUID();
-  sessionStorage.setItem(scope, JSON.stringify({amount, key}));
+  sessionStorage.setItem(scope, JSON.stringify({amount: amount.toString(), key}));
   return key;
 }
 
@@ -173,7 +182,7 @@ handleForm("deposit-form", async () => {
 handleForm("simulate-form", async () => {
   const deposit = snapshot?.pendingDeposits.find((item) => item.id === byId("pending-deposit").value);
   if (!deposit) throw new Error("Select a pending deposit.");
-  await request("/demo/psp", {depositId: deposit.id, amountCents: deposit.amount});
+  await request("/demo/psp", {depositId: deposit.id, amountCents: BigInt(deposit.amount)});
   await refresh(true);
   feedback("Deposit confirmed.");
 });
